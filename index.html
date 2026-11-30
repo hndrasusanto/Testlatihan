@@ -195,8 +195,23 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
 <div class="wrap">
   <div class="appbar">
     <div class="brand">Review Payment Run <span class="sub">Pre-check payment run · Finance Operation</span></div>
-    <div class="who-bar" id="who-bar" hidden><span id="who-email"></span><button class="btn" type="button" id="btn-logout">Keluar</button></div>
+    <div class="who-bar" id="who-bar" hidden>
+      <span id="who-email"></span>
+      <button class="btn" type="button" id="btn-nama-ubah">Ganti nama</button>
+    </div>
   </div>
+
+  <div class="msg info" id="nama-bar" hidden>
+    <div class="field">
+      <label for="in-nama">Nama Anda</label>
+      <span class="hint">Diisi sekali saja di browser ini. Nama ini dicatat setiap kali Anda menyimpan run, menyetujui draf, atau mengubah status.</span>
+      <div class="btns">
+        <input type="text" id="in-nama" autocomplete="name" maxlength="60" placeholder="Contoh: Hendra (Finance Operation)" style="flex:1 1 240px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:8px 10px">
+        <button class="btn primary" type="button" id="btn-nama">Simpan nama</button>
+      </div>
+    </div>
+  </div>
+  <div id="boot-msg"></div>
 
   <!-- ===================== LOGIN ===================== -->
   <section class="signin" id="signin" hidden aria-labelledby="t-signin">
@@ -334,7 +349,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
       </section>
     </div>
 
-    <footer>Dihasilkan oleh skill precheck-payment-run sesuai SOP Pemeriksaan Usulan Pembayaran. Data latihan fiktif. Halaman ini tidak mengirim email sendiri; email dikirim dari Gmail setelah draf disetujui.</footer>
+    <footer>Dihasilkan oleh skill precheck-payment-run sesuai SOP Pemeriksaan Usulan Pembayaran. Data latihan fiktif. Halaman ini terbuka bagi siapa pun yang tahu alamatnya, jadi jangan dipakai untuk data pembayaran sungguhan. Email tidak dikirim otomatis; email dikirim dari Gmail setelah draf disetujui.</footer>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -423,13 +438,54 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
   $("si-code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("si-verify").click(); });
   $("si-email").addEventListener("keydown", (e) => { if (e.key === "Enter") $("si-send").click(); });
   $("si-back").addEventListener("click", () => { $("si-step2").hidden = true; $("si-step1").hidden = false; siMsg(""); });
-  $("btn-logout").addEventListener("click", async () => { await sb.auth.signOut(); });
+  // ---- nama pengguna (masuk otomatis tanpa halaman login)
+  const namaOf = (session) => (session?.user?.user_metadata?.nama || session?.user?.email || "").trim();
+  function showNama() {
+    const n = S.me;
+    $("nama-bar").hidden = !!n && !S.editNama;
+    $("who-bar").hidden = !n || S.editNama;
+    $("who-email").textContent = n ? "Nama: " + n : "";
+    if (!$("nama-bar").hidden && document.activeElement !== $("in-nama")) $("in-nama").value = n || "";
+  }
+  async function saveNama() {
+    const nama = $("in-nama").value.trim().replace(/\s+/g, " ");
+    if (nama.length < 2) { toast("Isi nama minimal 2 huruf"); $("in-nama").focus(); return; }
+    $("btn-nama").disabled = true;
+    const { error } = await sb.auth.updateUser({ data: { nama } });
+    if (!error) await sb.auth.refreshSession();   // token baru membawa nama ke server
+    $("btn-nama").disabled = false;
+    if (error) { toast("Nama belum tersimpan: " + dbErr(error)); return; }
+    S.me = nama; S.editNama = false; showNama(); render(); toast("Nama tersimpan");
+  }
+  $("btn-nama").addEventListener("click", saveNama);
+  $("in-nama").addEventListener("keydown", (e) => { if (e.key === "Enter") saveNama(); });
+  $("btn-nama-ubah").addEventListener("click", () => { S.editNama = true; showNama(); $("in-nama").focus(); });
+  // dipanggil sebelum setiap penyimpanan
+  function needNama() {
+    if (S.me) return false;
+    $("nama-bar").hidden = false; $("nama-bar").scrollIntoView({ block: "center" }); $("in-nama").focus();
+    toast("Isi nama Anda dulu di bagian atas");
+    return true;
+  }
 
   function showAuth(session) {
-    S.session = session; S.me = session?.user?.email || null;
-    $("signin").hidden = !!session; $("app").hidden = !session; $("who-bar").hidden = !session;
-    $("who-email").textContent = S.me ? "Masuk sebagai " + S.me : "";
+    S.session = session; S.me = namaOf(session) || null;
+    $("signin").hidden = true; $("app").hidden = !session;
+    showNama();
     if (session) startData(); else stopData();
+  }
+
+  async function bootAuth() {
+    const { data } = await sb.auth.getSession();
+    if (data.session) { showAuth(data.session); return; }
+    const { data: anon, error } = await sb.auth.signInAnonymously();
+    if (error) {
+      $("boot-msg").replaceChildren(h("div", { class: "msg err" },
+        h("strong", {}, "Halaman belum bisa dibuka. "),
+        /anonymous/i.test(error.message) ? "Masuk otomatis belum diaktifkan di Supabase (Anonymous sign-ins)." : "Koneksi ke database gagal: " + error.message));
+      return;
+    }
+    showAuth(anon.session);
   }
 
   // ================================================================ DATA (Supabase)
@@ -552,7 +608,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
   }
 
   async function saveRun() {
-    const L = S.local; if (!L) return;
+    const L = S.local; if (!L || needNama()) return;
     S.busy.add("save"); renderInputResult();
     const row = { id: L.id, hasil: L.hasil, draf: L.draf, file: L.file, dibuat: new Date().toISOString(), jadwal: null };
     const { data, error } = await sb.from("runs").upsert(row).select().single();
@@ -728,6 +784,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
   async function saveJadwal(aktif) {
     const v = $("sched-at")?.value;
     if (aktif && !v) { toast("Pilih tanggal dan jam dulu"); return; }
+    if (needNama()) return;
     const prev = S.runs[S.sel]?.jadwal;
     const jadwal = { aktif, waktu: aktif ? new Date(v).toISOString() : (prev?.waktu || null), pada: new Date().toISOString() };
     S.busy.add("jadwal"); render();
@@ -751,6 +808,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
       el.classList.toggle("bad", !ok); if (!ok) bad = true; data[k] = list.join(", ");
     }
     if (bad) { toast("Ada alamat email yang tidak valid"); return; }
+    if (needNama()) return;
     $("pr-save").disabled = true;
     const { error } = await sb.from("pengaturan").upsert({ id: "penerima", data, waktu: new Date().toISOString() });
     $("pr-save").disabled = false;
@@ -824,6 +882,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
   }
 
   async function markSent(d, to) {
+    if (needNama()) return;
     const key = "gm:" + d.id, prev = S.kirim[d.id];
     S.busy.add(key); render();
     const row = { run_id: S.sel, draf_id: d.id, status: "terkirim", versi: versi(), kepada: to,
@@ -837,6 +896,7 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
   function toggle(id) { S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); }
 
   async function writeRow(key, table, row, label) {
+    if (needNama()) { render(); return null; }
     S.busy.add(key); render();
     const { data, error } = await sb.from(table).upsert(row).select().single();
     S.busy.delete(key);
@@ -861,8 +921,11 @@ footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--lin
 
   // ================================================================ BOOT
   if (!window.XLSX) inMsg(h("div", { class: "msg err" }, "Pembaca Excel tidak termuat, jadi file belum bisa diproses. Muat ulang halaman."));
-  sb.auth.getSession().then(({ data }) => showAuth(data.session));
-  sb.auth.onAuthStateChange((_evt, session) => { if ((session?.user?.id || null) !== (S.session?.user?.id || null)) showAuth(session); else S.session = session; });
+  bootAuth();
+  sb.auth.onAuthStateChange((_evt, session) => {
+    if ((session?.user?.id || null) !== (S.session?.user?.id || null)) showAuth(session);
+    else { S.session = session; if (namaOf(session)) S.me = namaOf(session); }
+  });
 })();
 </script>
 </body>
