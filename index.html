@@ -2,13 +2,868 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Review Payment Run</title>
-<meta http-equiv="refresh" content="0; url=https://claude.ai/artifact/E5KrjJ4daPJDa7HLDbMckh">
-<style>body{font:16px system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;text-align:center}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: ledger-style review desk — sign-in, input panel, status header, KPI strip, findings table, approval drafts, data notes */
+:root {
+  --bg: #f3f5f7; --surface: #ffffff; --surface-2: #eef1f4; --ink: #15202b; --muted: #5b6876; --line: #d8dee5;
+  --accent: #0d6a64; --accent-ink: #ffffff; --accent-soft: #dcefec;
+  --crit: #b42318; --crit-soft: #fde8e6; --warn: #a45a00; --warn-soft: #fdf0dc;
+  --violet: #5b3bb5; --violet-soft: #ece7fb; --ok: #1d7a4b; --ok-soft: #def3e8;
+  --font-ui: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --r: 8px; color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0e141a; --surface: #151d25; --surface-2: #1b252f; --ink: #e5eaef; --muted: #95a3b0; --line: #283440;
+  --accent: #3fb6ad; --accent-ink: #06201e; --accent-soft: #123532;
+  --crit: #f7867b; --crit-soft: #3a1a18; --warn: #f2b35c; --warn-soft: #362812;
+  --violet: #b39cfb; --violet-soft: #2a2245; --ok: #5ccf94; --ok-soft: #14301f; color-scheme: dark } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-ui); font-size: 15px; line-height: 1.5; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.1rem; font-weight: 600; }
+a { color: var(--accent); }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.eyebrow { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.muted { color: var(--muted); }
+.sub { font-size: 0.8rem; color: var(--muted); }
+button, select, textarea, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* app bar */
+.appbar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.who-bar { display: flex; gap: 10px; align-items: center; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
+
+/* sign-in */
+.signin { max-width: 440px; margin: 8vh auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 24px; display: grid; gap: 14px; }
+.signin input { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 10px 12px; width: 100%; }
+.signin .code { font-family: var(--font-num); letter-spacing: 0.3em; font-size: 1.2rem; text-align: center; }
+
+/* input panel */
+.input { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); display: grid; }
+.in-head { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; justify-content: space-between; }
+.in-grid { padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 0.8fr) auto; gap: 14px; align-items: end; }
+@media (max-width: 900px) { .in-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 560px) { .in-grid { grid-template-columns: minmax(0, 1fr); } }
+.field { display: grid; gap: 6px; min-width: 0; }
+.field label, .field .lbl { font-size: 0.82rem; font-weight: 600; }
+.field .hint { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; overflow-wrap: anywhere; }
+.drop { position: relative; display: flex; align-items: center; gap: 10px; border: 1.5px dashed var(--line); border-radius: 6px; padding: 10px 12px; background: var(--bg); cursor: pointer; min-width: 0; }
+.drop:hover, .drop.over { border-color: var(--accent); }
+.drop.has { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.drop .fn { font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.drop .ic { font-family: var(--font-num); font-size: 0.75rem; border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; background: var(--surface); flex: none; }
+input[type="date"], input[type="datetime-local"] { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 8px 10px; width: 100%; }
+input.need { border-color: var(--warn); }
+.in-msg { padding: 0 18px 16px; display: grid; gap: 10px; }
+.in-msg:empty { display: none; }
+.in-open { padding: 0 18px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.85rem; color: var(--muted); }
+.in-open select, .picker select { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.empty { border: 1.5px dashed var(--line); border-radius: var(--r); padding: 36px 20px; display: grid; gap: 6px; justify-items: center; text-align: center; color: var(--muted); font-size: 0.92rem; }
+.empty strong { color: var(--ink); font-size: 1rem; }
+.msg { border-radius: 6px; padding: 10px 12px; font-size: 0.88rem; }
+.msg.err { background: var(--crit-soft); }
+.msg.info { background: var(--accent-soft); }
+.msg.warn { background: var(--warn-soft); }
+.msg .btns { margin-top: 8px; }
+
+/* recipients + schedule */
+.settings { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.settings > summary { padding: 12px 18px; cursor: pointer; font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.settings > summary .sub { font-weight: 400; }
+.set-grid { padding: 4px 18px 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+@media (max-width: 640px) { .set-grid { grid-template-columns: minmax(0, 1fr); } }
+.set-grid input { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 8px 10px; width: 100%; }
+.set-grid input.bad { border-color: var(--crit); }
+.set-foot { padding: 0 18px 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.sched { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 10px; }
+.sched-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.sched-row .field { flex: 1 1 220px; }
+
+/* header */
+.head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-end; justify-content: space-between; }
+.head-main { display: grid; gap: 6px; min-width: 0; }
+.head-side { display: grid; gap: 8px; justify-items: end; }
+@media (max-width: 560px) { .head-side { justify-items: start; } }
+.picker { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.85rem; color: var(--muted); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pill.wait { background: var(--warn-soft); color: var(--warn); }
+.pill.done { background: var(--ok-soft); color: var(--ok); }
+.pill.rev { background: var(--crit-soft); color: var(--crit); }
+.pill.idle { background: var(--surface-2); color: var(--muted); }
+.status-big { font-size: 0.95rem; padding: 6px 14px; }
+
+/* kpi */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.kpi { padding: 16px 18px; display: grid; gap: 4px; border-left: 1px solid var(--line); min-width: 0; }
+.kpi:first-child { border-left: 0; }
+.kpi .v { font-family: var(--font-num); font-size: 1.45rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kpi .s { font-size: 0.82rem; color: var(--muted); }
+.kpi.risk .v { color: var(--crit); }
+@media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi:nth-child(3) { border-left: 0; } .kpi:nth-child(n+3) { border-top: 1px solid var(--line); } }
+.mix { display: grid; gap: 8px; }
+.bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
+.bar span { display: block; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.83rem; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+
+section { display: grid; gap: 12px; }
+.sec-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: baseline; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--surface); padding: 4px 11px; border-radius: 999px; font-size: 0.82rem; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+.tbl-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 0.9rem; }
+th { text-align: left; font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+td { padding: 11px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr.row { cursor: pointer; }
+tbody tr.row:hover td { background: var(--surface-2); }
+tr.row td:first-child { border-left: 3px solid transparent; }
+tr.row.k-crit td:first-child { border-left-color: var(--crit); }
+tr.row.k-warn td:first-child { border-left-color: var(--warn); }
+tr.row.k-violet td:first-child { border-left-color: var(--violet); }
+tr.detail td { background: var(--surface-2); font-size: 0.86rem; }
+tr.detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+tr.detail dt { color: var(--muted); }
+tr.detail dd { margin: 0; }
+td.r, th.r { text-align: right; }
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.78rem; font-weight: 600; }
+.tag.k-crit { background: var(--crit-soft); color: var(--crit); }
+.tag.k-warn { background: var(--warn-soft); color: var(--warn); }
+.tag.k-violet { background: var(--violet-soft); color: var(--violet); }
+.tag.k-muted { background: var(--surface-2); color: var(--muted); }
+.vend { font-weight: 500; }
+select.fu { border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 4px 6px; font-size: 0.84rem; max-width: 100%; }
+.fu-by { font-size: 0.75rem; color: var(--muted); margin-top: 3px; }
+tfoot td { font-weight: 600; background: var(--surface-2); }
+
+.drafts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+@media (max-width: 400px) { .drafts { grid-template-columns: minmax(0, 1fr); } }
+.draft { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); display: grid; grid-template-rows: auto 1fr auto; min-width: 0; }
+.draft.is-ok { border-color: var(--ok); }
+.draft.is-rev { border-color: var(--crit); }
+.d-head { padding: 14px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.d-top { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
+.d-to { font-weight: 600; }
+.d-to-mail { font-size: 0.8rem; color: var(--muted); overflow-wrap: anywhere; }
+.d-to-mail.miss { color: var(--warn); }
+.d-subj { font-size: 0.88rem; }
+.d-body { padding: 14px 16px; white-space: pre-wrap; font-size: 0.88rem; line-height: 1.55; min-width: 0; overflow-wrap: anywhere; }
+.d-foot { padding: 12px 16px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.d-who { font-size: 0.8rem; color: var(--muted); }
+.d-note { font-size: 0.85rem; background: var(--crit-soft); padding: 8px 10px; border-radius: 6px; }
+.send { font-size: 0.82rem; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); }
+.send.ok { background: var(--ok-soft); }
+.send.err { background: var(--crit-soft); }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 0.88rem; text-decoration: none; display: inline-flex; align-items: center; color: var(--ink); }
+.btn:hover:not(:disabled) { background: var(--surface-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+.btn.danger { border-color: var(--crit); color: var(--crit); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+textarea { width: 100%; border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 8px; min-height: 64px; resize: vertical; }
+
+.notes { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 18px; }
+.notes ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 0.9rem; }
+.banner { border-radius: var(--r); padding: 10px 14px; font-size: 0.88rem; background: var(--accent-soft); }
+.banner.warn { background: var(--warn-soft); }
+.rule { border-left: 3px solid var(--accent); padding: 4px 12px; font-size: 0.86rem; color: var(--muted); margin: 0; }
+footer { font-size: 0.8rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 6px; font-size: 0.88rem; z-index: 5; }
+@media (prefers-reduced-motion: no-preference) { .draft, .drop { transition: border-color .2s, background .2s; } }
+</style>
 </head>
 <body>
-<p>Membuka halaman Review Payment Run...<br>
-Jika tidak terbuka otomatis, <a href="https://claude.ai/artifact/E5KrjJ4daPJDa7HLDbMckh">klik di sini</a>.</p>
+<div class="wrap">
+  <div class="appbar">
+    <div class="brand">Review Payment Run <span class="sub">Pre-check payment run · Finance Operation</span></div>
+    <div class="who-bar" id="who-bar" hidden><span id="who-email"></span><button class="btn" type="button" id="btn-logout">Keluar</button></div>
+  </div>
+
+  <!-- ===================== LOGIN ===================== -->
+  <section class="signin" id="signin" hidden aria-labelledby="t-signin">
+    <h2 id="t-signin">Masuk</h2>
+    <div id="si-step1" class="field">
+      <label for="si-email">Email kantor Anda</label>
+      <input type="email" id="si-email" autocomplete="email" placeholder="nama@perusahaan.co.id">
+      <span class="hint">Kami kirim kode 6 digit ke email ini. Tidak perlu kata sandi.</span>
+      <button class="btn primary" type="button" id="si-send">Kirim kode</button>
+    </div>
+    <div id="si-step2" class="field" hidden>
+      <label for="si-code">Kode dari email</label>
+      <input type="text" id="si-code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456">
+      <span class="hint" id="si-sent-to"></span>
+      <div class="btns">
+        <button class="btn primary" type="button" id="si-verify">Masuk</button>
+        <button class="btn" type="button" id="si-back">Ganti email</button>
+      </div>
+    </div>
+    <div id="si-msg"></div>
+  </section>
+
+  <!-- ===================== APLIKASI ===================== -->
+  <div id="app" hidden style="display:grid;gap:28px">
+    <section class="input" aria-labelledby="t-input">
+      <div class="in-head">
+        <h2 id="t-input">Input pre-check</h2>
+        <span class="sub">File diproses di browser Anda dengan aturan SOP yang sama dengan skill precheck-payment-run.</span>
+      </div>
+      <div class="in-grid">
+        <div class="field">
+          <span class="lbl">File usulan pembayaran (wajib)</span>
+          <div class="drop" id="drop-data"><span class="ic">.xlsx</span><span class="fn" id="fn-data">Pilih atau tarik file berisi sheet Usulan dan Riwayat</span>
+            <input type="file" id="in-data" accept=".xlsx,.xls" aria-label="File usulan pembayaran"></div>
+          <span class="hint" id="hint-data"></span>
+        </div>
+        <div class="field">
+          <span class="lbl">Master vendor (opsional)</span>
+          <div class="drop" id="drop-master"><span class="ic">.xlsx</span><span class="fn" id="fn-master">Kosongkan untuk memakai master bawaan</span>
+            <input type="file" id="in-master" accept=".xlsx,.xls" aria-label="File master vendor"></div>
+          <span class="hint" id="hint-master"></span>
+        </div>
+        <div class="field">
+          <label for="in-date">Tanggal payment run</label>
+          <input type="date" id="in-date">
+          <span class="hint" id="hint-date">Terisi otomatis dari sheet Petunjuk</span>
+        </div>
+        <div class="field">
+          <span class="hint"></span>
+          <button class="btn primary" type="button" id="btn-run" disabled>Jalankan pre-check</button>
+          <span class="hint"></span>
+        </div>
+      </div>
+      <div class="in-open" id="in-open" hidden>
+        <label for="open-run">Atau buka run tersimpan</label>
+        <select id="open-run"></select>
+      </div>
+      <div class="in-msg" id="in-msg"></div>
+    </section>
+
+    <details class="settings" id="settings">
+      <summary>Pengaturan penerima email <span class="sub" id="set-sum"></span></summary>
+      <div class="set-grid">
+        <div class="field"><label for="pr-head_finops">Head of Finance Operation</label><input type="text" id="pr-head_finops" inputmode="email" autocomplete="off" placeholder="nama@perusahaan.co.id"></div>
+        <div class="field"><label for="pr-ap_manager">AP Manager</label><input type="text" id="pr-ap_manager" inputmode="email" autocomplete="off" placeholder="nama@perusahaan.co.id"></div>
+        <div class="field"><label for="pr-procurement">Procurement</label><input type="text" id="pr-procurement" inputmode="email" autocomplete="off" placeholder="nama@perusahaan.co.id"></div>
+        <div class="field"><label for="pr-master_data">Master Data</label><input type="text" id="pr-master_data" inputmode="email" autocomplete="off" placeholder="nama@perusahaan.co.id"></div>
+      </div>
+      <div class="set-foot">
+        <button class="btn primary" type="button" id="pr-save">Simpan penerima</button>
+        <span class="sub">Pisahkan dengan koma jika lebih dari satu alamat. Berlaku untuk semua run.</span>
+      </div>
+    </details>
+
+    <div id="banner" class="banner" hidden></div>
+
+    <div class="empty" id="empty">
+      <strong>Belum ada hasil.</strong>
+      <span>Hasil pre-check akan muncul di sini setelah Anda mengunggah file usulan pembayaran dan menekan Jalankan pre-check.</span>
+    </div>
+
+    <div id="result" hidden style="display:grid;gap:28px">
+      <header class="head">
+        <div class="head-main">
+          <span class="eyebrow">Pre-check payment run · Finance Operation</span>
+          <h1 id="h-title">Payment run</h1>
+          <div class="meta" id="h-meta"></div>
+        </div>
+        <div class="head-side">
+          <div class="picker"><label for="run-pick">Run</label><select id="run-pick"></select></div>
+          <span class="pill wait status-big" id="h-status">Memuat…</span>
+        </div>
+      </header>
+
+      <div class="kpis" id="kpis"></div>
+
+      <div class="mix">
+        <span class="eyebrow">Komposisi nilai berisiko per jenis temuan</span>
+        <div class="bar" id="mix-bar" role="img" aria-label="Komposisi nilai berisiko"></div>
+        <div class="legend" id="mix-legend"></div>
+      </div>
+
+      <section aria-labelledby="t-findings">
+        <div class="sec-head">
+          <h2 id="t-findings">Temuan dan tindak lanjut</h2>
+          <div class="chips" id="filters" role="group" aria-label="Saring menurut penerima"></div>
+        </div>
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>No Usulan</th><th>Vendor</th><th>Jenis temuan</th><th class="r">Nilai berisiko</th>
+              <th>Rekomendasi</th><th>Dikirim ke</th><th>Tindak lanjut</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+            <tfoot><tr><td colspan="3" id="foot-l">Total</td><td class="r num" id="foot-v"></td><td colspan="3"></td></tr></tfoot>
+          </table>
+        </div>
+        <p class="sub">Klik baris untuk melihat detail, baris sumber, dan aturan SOP yang dipakai.</p>
+      </section>
+
+      <section aria-labelledby="t-drafts">
+        <div class="sec-head">
+          <h2 id="t-drafts">Draf komunikasi untuk disetujui</h2>
+          <span class="sub" id="deadline-note"></span>
+        </div>
+        <p class="rule">Tidak ada email yang dikirim sebelum draf disetujui Head of Finance Operation. Draf yang disetujui dibuat sebagai draf Gmail oleh agent terjadwal, atau dibuka langsung di Gmail lewat tombol Buka di Gmail. Email dikirim dari Gmail oleh pengguna.</p>
+        <div id="save-bar"></div>
+        <div class="sched" id="sched"></div>
+        <div class="drafts" id="drafts"></div>
+      </section>
+
+      <section aria-labelledby="t-notes">
+        <h2 id="t-notes">Catatan data</h2>
+        <div class="notes"><ul id="notes"></ul></div>
+      </section>
+    </div>
+
+    <footer>Dihasilkan oleh skill precheck-payment-run sesuai SOP Pemeriksaan Usulan Pembayaran. Data latihan fiktif. Halaman ini tidak mengirim email sendiri; email dikirim dari Gmail setelah draf disetujui.</footer>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="precheck.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const h = (tag, attrs = {}, ...kids) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === "class") el.className = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    return el;
+  };
+  const P = window.Precheck;
+  const sb = window.supabase.createClient(window.APP_CONFIG.supabaseUrl, window.APP_CONFIG.supabaseKey);
+
+  const rp = (v) => "Rp" + Math.round(v).toLocaleString("id-ID");
+  const rpShort = (v) => v >= 1e9 ? "Rp" + (v / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 2 }) + " M"
+                        : "Rp" + (v / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 }) + " jt";
+  const fmtTime = (iso) => { try { return new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return iso; } };
+  const fmtFull = (iso) => { try { return new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }); } catch { return iso; } };
+  const toRunId = (ddmmyyyy) => ddmmyyyy.split("-").reverse().join("-");
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const toLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+
+  const KIND = (j) => /blokir/i.test(j) ? "k-crit" : /kode vendor/i.test(j) ? "k-violet" : /ganda/i.test(j) ? "k-crit"
+                    : /rekening|bank/i.test(j) ? "k-warn" : "k-muted";
+  const KIND_COLOR = { "k-crit": "var(--crit)", "k-violet": "var(--violet)", "k-warn": "var(--warn)", "k-muted": "var(--muted)" };
+  const FU = ["Ditahan", "Diverifikasi", "Dilepas ke payment run", "Dikeluarkan"];
+  const LOCAL = "__lokal";
+
+  const ROLE = { "head-finops": ["head_finops"], "ap-manager": ["ap_manager"], "procurement-md": ["procurement", "master_data"], "procurement": ["procurement"] };
+  const ROLE_KEYS = ["head_finops", "ap_manager", "procurement", "master_data"];
+  const splitEmails = (s) => String(s || "").split(/[,;\s]+/).filter(Boolean);
+  const EMAIL_RE = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
+  const S = { session: null, me: null, runs: {}, local: null, sel: null, filter: "Semua", open: new Set(),
+              kep: {}, fu: {}, kirim: {}, penerima: {}, busy: new Set(), revising: new Set(), runChannel: null,
+              bawaan: null, inData: null, inMaster: null, petunjukDate: null, confirmSave: false, siEmail: "" };
+  const addrs = (d) => [...new Set((ROLE[d.id] || []).flatMap((k) => splitEmails(S.penerima[k])))];
+
+  try { const f = localStorage.getItem("rpr-filter"); if (f) S.filter = f; } catch {}
+
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2600); }
+  function banner(msg, warn) { const b = $("banner"); if (!msg) { b.hidden = true; return; } b.textContent = msg; b.className = "banner" + (warn ? " warn" : ""); b.hidden = false; }
+  const who = (email) => !email ? "" : (email === S.me ? "Anda" : email);
+  const dbErr = (e) => (e && e.message) ? e.message : "kesalahan tidak dikenal";
+
+  const cur = () => S.sel === LOCAL ? S.local : S.runs[S.sel] || null;
+  const versi = () => cur()?.dibuat || "lokal";
+  const kepOf = (id) => { const k = S.kep[id]; return k && k.versi === versi() ? k : null; };
+  const staleKep = (id) => { const k = S.kep[id]; return !!(k && k.status && k.versi !== versi()); };
+  const persisted = () => !!S.sel && S.sel !== LOCAL && !!S.runs[S.sel];
+
+  // ================================================================ LOGIN (kode email)
+  function siMsg(text, kind) { $("si-msg").replaceChildren(text ? h("div", { class: "msg " + (kind || "err") }, text) : ""); }
+  $("si-send").addEventListener("click", async () => {
+    const email = $("si-email").value.trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) { siMsg("Tulis alamat email yang valid."); return; }
+    $("si-send").disabled = true; siMsg("");
+    const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+    $("si-send").disabled = false;
+    if (error) { siMsg(/rate|limit|seconds/i.test(error.message) ? "Terlalu sering meminta kode. Tunggu beberapa menit lalu coba lagi." : "Kode belum terkirim: " + error.message); return; }
+    S.siEmail = email;
+    $("si-step1").hidden = true; $("si-step2").hidden = false;
+    $("si-sent-to").textContent = `Kode dikirim ke ${email}. Cek juga folder Spam.`;
+    $("si-code").focus();
+  });
+  $("si-verify").addEventListener("click", async () => {
+    const token = $("si-code").value.replace(/\s/g, "");
+    if (!/^\d{6,10}$/.test(token)) { siMsg("Masukkan kode angka dari email."); return; }
+    $("si-verify").disabled = true; siMsg("");
+    const { error } = await sb.auth.verifyOtp({ email: S.siEmail, token, type: "email" });
+    $("si-verify").disabled = false;
+    if (error) siMsg("Kode salah atau sudah kedaluwarsa. Minta kode baru jika perlu.");
+  });
+  $("si-code").addEventListener("keydown", (e) => { if (e.key === "Enter") $("si-verify").click(); });
+  $("si-email").addEventListener("keydown", (e) => { if (e.key === "Enter") $("si-send").click(); });
+  $("si-back").addEventListener("click", () => { $("si-step2").hidden = true; $("si-step1").hidden = false; siMsg(""); });
+  $("btn-logout").addEventListener("click", async () => { await sb.auth.signOut(); });
+
+  function showAuth(session) {
+    S.session = session; S.me = session?.user?.email || null;
+    $("signin").hidden = !!session; $("app").hidden = !session; $("who-bar").hidden = !session;
+    $("who-email").textContent = S.me ? "Masuk sebagai " + S.me : "";
+    if (session) startData(); else stopData();
+  }
+
+  // ================================================================ DATA (Supabase)
+  let dataStarted = false, runsSub = null;
+  async function loadRuns() {
+    const { data, error } = await sb.from("runs").select("*").order("id", { ascending: false });
+    if (error) { banner("Daftar run tidak bisa dimuat: " + dbErr(error), true); return; }
+    S.runs = Object.fromEntries(data.map((r) => [r.id, r]));
+    if (S.sel && S.sel !== LOCAL && !S.runs[S.sel]) select(null); else renderAll();
+  }
+  async function loadPenerima() {
+    const { data } = await sb.from("pengaturan").select("data").eq("id", "penerima").maybeSingle();
+    S.penerima = data?.data || {}; fillPenerima(); render();
+  }
+  // Master vendor bawaan disimpan di Supabase (hanya bisa dibaca setelah login), bukan sebagai file publik
+  async function loadMaster() {
+    const { data, error } = await sb.from("pengaturan").select("data").eq("id", "master_vendor").maybeSingle();
+    if (error || !data?.data?.csv) { S.bawaan = null; return; }
+    S.bawaan = { book: P.bookFromCsv(data.data.csv), label: data.data.label || "master bawaan" };
+  }
+  async function startData() {
+    if (dataStarted) return; dataStarted = true;
+    await Promise.all([loadRuns(), loadPenerima(), loadMaster()]);
+    runsSub = sb.channel("umum")
+      .on("postgres_changes", { event: "*", schema: "public", table: "runs" }, () => loadRuns())
+      .on("postgres_changes", { event: "*", schema: "public", table: "pengaturan" }, () => loadPenerima())
+      .subscribe();
+  }
+  function stopData() {
+    dataStarted = false; if (runsSub) { sb.removeChannel(runsSub); runsSub = null; }
+    if (S.runChannel) { sb.removeChannel(S.runChannel); S.runChannel = null; }
+    S.runs = {}; S.sel = null; S.local = null;
+  }
+  async function loadRunDetail(id) {
+    const [k, f, p] = await Promise.all([
+      sb.from("keputusan").select("*").eq("run_id", id),
+      sb.from("tindaklanjut").select("*").eq("run_id", id),
+      sb.from("pengiriman").select("*").eq("run_id", id)]);
+    if (S.sel !== id) return;
+    S.kep = Object.fromEntries((k.data || []).map((r) => [r.draf_id, r]));
+    S.fu = Object.fromEntries((f.data || []).map((r) => [r.no_usulan, r]));
+    S.kirim = Object.fromEntries((p.data || []).map((r) => [r.draf_id, r]));
+    if (k.error || f.error || p.error) banner("Sebagian status run tidak bisa dimuat. Muat ulang halaman.", true);
+    render();
+  }
+
+  // ================================================================ INPUT
+  async function readBook(file) {
+    const buf = await file.arrayBuffer();
+    return P.bookFromSheetJS(XLSX.read(buf, { type: "array" }), XLSX);
+  }
+  function setDrop(which, file) {
+    $("drop-" + which).classList.toggle("has", !!file);
+    $("fn-" + which).textContent = file ? file.name : which === "data" ? "Pilih atau tarik file berisi sheet Usulan dan Riwayat" : "Kosongkan untuk memakai master bawaan";
+  }
+  function inMsg(...nodes) { $("in-msg").replaceChildren(...nodes); }
+  function updateRunBtn() { $("btn-run").disabled = !S.inData || !$("in-date").value || !window.XLSX; }
+
+  async function onDataFile(file) {
+    S.inData = null; S.petunjukDate = null; setDrop("data", file); inMsg(); $("hint-data").textContent = "";
+    if (!file) { updateRunBtn(); return; }
+    if (!window.XLSX) { inMsg(h("div", { class: "msg err" }, "Pembaca Excel belum termuat. Muat ulang halaman lalu coba lagi.")); return; }
+    try {
+      const book = await readBook(file);
+      S.inData = { book, name: file.name };
+      $("hint-data").textContent = "Sheet: " + Object.keys(book).join(", ");
+      let d = null;
+      for (const rows of Object.values(book)) { for (const [, vals] of rows.slice(0, 40)) for (const v of vals) {
+        const m = /payment run\s*:?\s*(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})/i.exec(String(v ?? ""));
+        if (m && !d) d = `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; } }
+      S.petunjukDate = d;
+      const di = $("in-date");
+      if (d) { di.value = d; di.classList.remove("need"); $("hint-date").textContent = "Terbaca dari sheet Petunjuk"; }
+      else { di.value = ""; di.classList.add("need"); $("hint-date").textContent = "Tidak ada di file. Isi tanggal payment run."; }
+    } catch { inMsg(h("div", { class: "msg err" }, `File ${file.name} tidak bisa dibaca sebagai Excel. Pastikan formatnya .xlsx.`)); }
+    updateRunBtn();
+  }
+  async function onMasterFile(file) {
+    S.inMaster = null; setDrop("master", file); $("hint-master").textContent = "";
+    if (!file) return;
+    try { S.inMaster = { book: await readBook(file), label: file.name }; $("hint-master").textContent = "Master ini dipakai menggantikan master bawaan"; }
+    catch { $("hint-master").textContent = "File tidak bisa dibaca; master bawaan yang akan dipakai"; S.inMaster = null; }
+  }
+
+  function runCheck() {
+    inMsg();
+    if (!S.bawaan) { inMsg(h("div", { class: "msg err" }, "Master vendor bawaan belum termuat dari database. Muat ulang halaman, atau lampirkan file master di kolom Master vendor.")); return; }
+    const val = $("in-date").value;
+    const [y, m, d] = val.split("-").map(Number);
+    const runDate = val === S.petunjukDate ? null : new Date(Date.UTC(y, m - 1, d));
+    let hasil;
+    try { hasil = P.check(S.inData.book, { fileName: S.inData.name, master: S.inMaster, bawaan: S.bawaan, runDate }); }
+    catch (e) {
+      const msg = e instanceof P.InputError ? e.message.replace("jalankan ulang dengan --run-date YYYY-MM-DD", "isi tanggal payment run di atas")
+                                            : "Pemeriksaan gagal: " + (e && e.message || e);
+      inMsg(h("div", { class: "msg err" }, h("strong", {}, "Input tidak valid. "), msg)); return;
+    }
+    S.local = { id: toRunId(hasil.tanggal_payment_run), hasil, draf: P.buildDrafts(hasil), dibuat: null, file: S.inData.name };
+    S.confirmSave = false;
+    select(LOCAL);
+    $("result").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  function renderInputResult() {
+    if (!S.local || S.sel !== LOCAL) { $("save-bar").replaceChildren(); return; }
+    inMsg(saveBox()); $("save-bar").replaceChildren(saveBox());
+  }
+  function saveBox() {
+    const r = S.local.hasil, id = S.local.id, exists = !!S.runs[id];
+    const lines = [h("strong", {}, `Pre-check selesai: ${r.jumlah_temuan} temuan, ${rp(r.total_nilai_berisiko)} berisiko. `),
+      "Hasil ini belum disimpan, jadi penyetuju belum bisa melihatnya."];
+    const btns = [];
+    if (exists && !S.confirmSave) btns.push(h("button", { class: "btn primary", type: "button", onclick: () => { S.confirmSave = true; renderInputResult(); } }, `Simpan sebagai run ${r.tanggal_payment_run}`));
+    else if (exists && S.confirmSave) {
+      lines.push(h("div", {}, `Run ${r.tanggal_payment_run} sudah ada. Menyimpan akan mengganti hasilnya dan jadwalnya, dan semua draf harus disetujui ulang. Status tindak lanjut per usulan tetap disimpan.`));
+      btns.push(h("button", { class: "btn danger", type: "button", disabled: S.busy.has("save"), onclick: saveRun }, "Ganti hasil run"),
+                h("button", { class: "btn", type: "button", onclick: () => { S.confirmSave = false; renderInputResult(); } }, "Batal"));
+    } else btns.push(h("button", { class: "btn primary", type: "button", disabled: S.busy.has("save"), onclick: saveRun }, `Simpan sebagai run ${r.tanggal_payment_run}`));
+    return h("div", { class: "msg " + (exists && S.confirmSave ? "warn" : "info") }, lines, h("div", { class: "btns" }, btns));
+  }
+
+  async function saveRun() {
+    const L = S.local; if (!L) return;
+    S.busy.add("save"); renderInputResult();
+    const row = { id: L.id, hasil: L.hasil, draf: L.draf, file: L.file, dibuat: new Date().toISOString(), jadwal: null };
+    const { data, error } = await sb.from("runs").upsert(row).select().single();
+    S.busy.delete("save");
+    if (error) { renderInputResult(); inMsg(h("div", { class: "msg err" }, "Run belum tersimpan: " + dbErr(error))); return; }
+    S.runs[data.id] = data; S.local = null; S.confirmSave = false;
+    select(data.id); toast(`Run ${L.hasil.tanggal_payment_run} disimpan`);
+    inMsg(h("div", { class: "msg info" }, `Run ${L.hasil.tanggal_payment_run} tersimpan. Bagikan alamat halaman ini ke Head of Finance Operation untuk persetujuan.`));
+  }
+
+  for (const w of ["data", "master"]) {
+    const dz = $("drop-" + w), inp = $("in-" + w);
+    dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+    dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) (w === "data" ? onDataFile : onMasterFile)(f); });
+    inp.addEventListener("change", () => (w === "data" ? onDataFile : onMasterFile)(inp.files[0] || null));
+  }
+  $("in-date").addEventListener("input", () => {
+    $("in-date").classList.toggle("need", !$("in-date").value);
+    if (S.petunjukDate) $("hint-date").textContent = $("in-date").value === S.petunjukDate ? "Terbaca dari sheet Petunjuk" : "Diubah manual (sheet Petunjuk: " + S.petunjukDate.split("-").reverse().join("-") + ")";
+    updateRunBtn();
+  });
+  $("btn-run").addEventListener("click", runCheck);
+
+  // ================================================================ RUN PICKER
+  function renderPicker() {
+    const saved = Object.keys(S.runs).sort().reverse();
+    const opts = [];
+    if (S.local) opts.push([LOCAL, `${S.local.hasil.tanggal_payment_run} · belum disimpan`]);
+    for (const id of saved) opts.push([id, `${S.runs[id].hasil.tanggal_payment_run} · ${S.runs[id].file || ""}`]);
+    $("run-pick").replaceChildren(...opts.map(([v, t]) => h("option", { value: v, selected: v === S.sel }, t)));
+    $("run-pick").disabled = opts.length < 2;
+    $("in-open").hidden = !saved.length;
+    $("open-run").replaceChildren(h("option", { value: "", selected: !S.runs[S.sel] }, "Pilih run…"),
+      ...saved.map((id) => h("option", { value: id, selected: id === S.sel }, `${S.runs[id].hasil.tanggal_payment_run} · ${S.runs[id].file || ""}`)));
+  }
+  $("run-pick").addEventListener("change", (e) => select(e.target.value));
+  $("open-run").addEventListener("change", (e) => { if (e.target.value) select(e.target.value); });
+
+  function select(id) {
+    const same = S.sel === id;
+    S.sel = id;
+    if (!same) {
+      S.open.clear(); S.revising.clear(); S.kep = {}; S.fu = {}; S.kirim = {};
+      if (S.runChannel) { sb.removeChannel(S.runChannel); S.runChannel = null; }
+      if (persisted()) {
+        const f = `run_id=eq.${id}`, reload = () => loadRunDetail(id);
+        S.runChannel = sb.channel("run-" + id)
+          .on("postgres_changes", { event: "*", schema: "public", table: "keputusan", filter: f }, reload)
+          .on("postgres_changes", { event: "*", schema: "public", table: "tindaklanjut", filter: f }, reload)
+          .on("postgres_changes", { event: "*", schema: "public", table: "pengiriman", filter: f }, reload)
+          .subscribe();
+        loadRunDetail(id);
+      }
+    }
+    if (id !== LOCAL) inMsg();
+    renderInputResult();
+    renderAll();
+  }
+
+  // ================================================================ RENDER
+  function renderAll() { renderPicker(); renderStatic(); render(); }
+
+  function renderStatic() {
+    const run = cur();
+    $("result").hidden = !run; $("empty").hidden = !!run;
+    if (!run) return;
+    const r = run.hasil;
+    $("h-title").textContent = "Payment run " + r.tanggal_payment_run;
+    const asal = S.sel === LOCAL ? "Belum disimpan" : `Disimpan ${fmtTime(run.dibuat)}${run.oleh_email ? " oleh " + who(run.oleh_email) : ""}`;
+    $("h-meta").replaceChildren(
+      h("span", {}, "File: ", h("span", { class: "num" }, r.file)),
+      h("span", {}, "Master vendor: " + r.master_dipakai),
+      h("span", {}, "Tanggal dari: " + r.sumber_tanggal),
+      h("span", {}, asal));
+    const pct = r.total_nilai_usulan ? (r.total_nilai_berisiko / r.total_nilai_usulan * 100) : 0;
+    const dl = new Date(toRunId(r.tanggal_payment_run) + "T15:00:00+07:00"), now = new Date();
+    let dlText = "15.00", dlSub;
+    if (now > dl) dlSub = `Tenggat ${r.tanggal_payment_run} sudah lewat`;
+    else if (dl - now < 864e5 && dl.toDateString() === now.toDateString()) { const mm = Math.round((dl - now) / 60000); dlText = `${Math.floor(mm / 60)}j ${mm % 60}m`; dlSub = "lagi menuju 15.00 hari ini"; }
+    else dlSub = `Kirim ke Head of FinOps, ${r.tanggal_payment_run}`;
+    const kpi = (label, v, s, cls) => h("div", { class: "kpi " + (cls || "") }, h("span", { class: "eyebrow" }, label), h("span", { class: "v" }, v), h("span", { class: "s" }, s));
+    $("kpis").replaceChildren(
+      kpi("Usulan diperiksa", r.jumlah_usulan_dibaca, rpShort(r.total_nilai_usulan) + ` · ${r.jumlah_riwayat_dibaca} baris riwayat`),
+      kpi("Usulan ditahan", r.jumlah_usulan_bermasalah, `${r.jumlah_temuan} temuan`),
+      kpi("Nilai berisiko", rpShort(r.total_nilai_berisiko), pct.toLocaleString("id-ID", { maximumFractionDigits: 1 }) + "% dari total usulan", "risk"),
+      kpi("Tenggat hasil", dlText, dlSub));
+    $("deadline-note").textContent = `Tenggat: ${r.tanggal_payment_run} pukul 15.00`;
+
+    const groups = {};
+    for (const t of r.temuan) { const k = t.jenis.replace(/\s*\(.*\)$/, ""); groups[k] = groups[k] || { v: 0, n: 0, kind: KIND(t.jenis) }; groups[k].v += t.nilai_berisiko; groups[k].n++; }
+    const tot = Object.values(groups).reduce((a, g) => a + g.v, 0) || 1;
+    const ents = Object.entries(groups).sort((a, b) => b[1].v - a[1].v);
+    const seen = {}, op = {};
+    for (const [k, g] of ents) { seen[g.kind] = (seen[g.kind] ?? -1) + 1; op[k] = Math.max(0.35, 1 - seen[g.kind] * 0.35); }
+    $("mix-bar").replaceChildren(...ents.map(([k, g]) => h("span", { title: `${k}: ${rp(g.v)}`, style: `width:${g.v / tot * 100}%;background:${KIND_COLOR[g.kind]};opacity:${op[k]}` })));
+    $("mix-legend").replaceChildren(...(ents.length ? ents.map(([k, g]) => h("span", {},
+      h("i", { style: `background:${KIND_COLOR[g.kind]};opacity:${op[k]}` }), `${k} · ${g.n} usulan · `, h("span", { class: "num" }, rp(g.v))))
+      : [h("span", { class: "muted" }, "Tidak ada nilai berisiko.")]));
+    $("notes").replaceChildren(...(r.catatan_data.length ? r.catatan_data : ["Tidak ada masalah data pada file ini."]).map(c => h("li", {}, c)),
+      h("li", { class: "muted" }, `Dibaca ${r.jumlah_usulan_dibaca} baris usulan (dilewati ${r.baris_usulan_dilewati}) dan ${r.jumlah_riwayat_dibaca} baris riwayat (dilewati ${r.baris_riwayat_dilewati}).`));
+  }
+
+  function render() {
+    try { localStorage.setItem("rpr-filter", S.filter); } catch {}
+    const run = cur(); if (!run) return;
+    const r = run.hasil, drafts = run.draf, st = $("h-status");
+    if (!persisted()) { st.className = "pill idle status-big"; st.textContent = "Pratinjau, belum disimpan"; }
+    else {
+      const nOk = drafts.filter(d => kepOf(d.id)?.status === "disetujui").length;
+      const nRev = drafts.filter(d => kepOf(d.id)?.status === "revisi").length;
+      if (nRev) { st.className = "pill rev status-big"; st.textContent = `Perlu revisi (${nRev} draf)`; }
+      else if (nOk === drafts.length) { st.className = "pill done status-big"; st.textContent = "Disetujui, siap dikirim"; }
+      else { st.className = "pill wait status-big"; st.textContent = `Menunggu persetujuan (${nOk}/${drafts.length})`; }
+    }
+    const recips = ["Semua", ...new Set(r.temuan.map(t => t.kirim_ke))];
+    if (!recips.includes(S.filter)) S.filter = "Semua";
+    $("filters").replaceChildren(...recips.map(p => h("button", { class: "chip", type: "button", "aria-pressed": String(S.filter === p),
+      onclick: () => { S.filter = p; render(); } }, p)));
+    const list = r.temuan.filter(t => S.filter === "Semua" || t.kirim_ke === S.filter);
+    const canFu = persisted(), rows = [];
+    for (const t of list) {
+      const k = KIND(t.jenis), fu = S.fu[t.no_usulan], open = S.open.has(t.no_usulan);
+      const sel = h("select", { class: "fu", id: "fu-" + t.no_usulan, "aria-label": "Status tindak lanjut " + t.no_usulan,
+        disabled: !canFu || S.busy.has("fu:" + t.no_usulan), title: canFu ? null : "Simpan run dulu untuk mencatat tindak lanjut",
+        onclick: (e) => e.stopPropagation(), onchange: (e) => saveFu(t.no_usulan, e.target.value) },
+        FU.map(o => h("option", { value: o, selected: (fu?.status || "Ditahan") === o }, o)));
+      rows.push(h("tr", { class: "row " + k, tabindex: "0", "aria-expanded": String(open),
+          onclick: () => toggle(t.no_usulan), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(t.no_usulan); } } },
+        h("td", {}, h("span", { class: "num" }, t.no_usulan)),
+        h("td", {}, h("div", { class: "vend" }, t.nama), h("div", { class: "sub num" }, t.kode + " · " + t.invoice)),
+        h("td", {}, h("span", { class: "tag " + k }, t.jenis)),
+        h("td", { class: "r num" }, rp(t.nilai_berisiko)),
+        h("td", {}, t.rekomendasi),
+        h("td", {}, t.kirim_ke),
+        h("td", {}, sel, fu?.oleh_email ? h("div", { class: "fu-by" }, `${who(fu.oleh_email)} · ${fmtTime(fu.waktu)}`) : null)));
+      if (open) rows.push(h("tr", { class: "detail" }, h("td", { colspan: "7" }, h("dl", {},
+        h("dt", {}, "Detail"), h("dd", {}, t.detail),
+        h("dt", {}, "Sumber"), h("dd", {}, `Baris ${t.baris} sheet ${r.sheet_usulan}`),
+        h("dt", {}, "Aturan SOP"), h("dd", {}, t.aturan_sop),
+        h("dt", {}, "Status pemeriksaan"), h("dd", {}, t.status)))));
+    }
+    if (!list.length) rows.push(h("tr", {}, h("td", { colspan: "7", class: "muted" }, r.temuan.length ? "Tidak ada temuan untuk penerima ini." : "Tidak ada temuan. Payment run bisa dilanjutkan setelah disetujui.")));
+    $("rows").replaceChildren(...rows);
+    $("foot-l").textContent = `Total (${list.length} usulan)`;
+    $("foot-v").textContent = rp(list.reduce((a, t) => a + t.nilai_berisiko, 0));
+    renderSched(run);
+    $("drafts").replaceChildren(...drafts.map(renderDraft));
+  }
+
+  function renderSched(run) {
+    const el = $("sched");
+    if (!persisted()) { el.replaceChildren(h("div", { class: "sub" }, "Simpan run ini dulu untuk menjadwalkan pembuatan draf Gmail.")); return; }
+    const j = run.jadwal, aktif = !!(j && j.aktif), busy = S.busy.has("jadwal");
+    const nOk = run.draf.filter((d) => kepOf(d.id)?.status === "disetujui").length;
+    const nGm = run.draf.filter((d) => S.kirim[d.id]?.versi === versi() && ["draf_gmail_dibuat", "terkirim"].includes(S.kirim[d.id]?.status)).length;
+    const inp = h("input", { type: "datetime-local", id: "sched-at", value: aktif ? toLocalInput(j.waktu) : `${S.sel}T14:30` });
+    const due = aktif && new Date(j.waktu) <= new Date();
+    const head = aktif
+      ? h("div", {}, h("strong", {}, `Terjadwal: ${fmtFull(j.waktu)}. `),
+          due ? "Sudah jatuh tempo; agent membuat draf Gmail untuk draf yang sudah disetujui pada pemeriksaan berikutnya (setiap 15 menit, 07.00 sampai 18.45)."
+              : "Pada jam itu agent membuat draf Gmail untuk draf yang sudah disetujui. Draf yang belum disetujui menunggu sampai disetujui.")
+      : h("div", {}, h("strong", {}, "Jadwal draf Gmail belum diatur. "), "Pilih jam, lalu agent terjadwal membuat draf di Gmail untuk draf yang sudah disetujui.");
+    el.replaceChildren(head,
+      h("div", { class: "sched-row" },
+        h("div", { class: "field" }, h("label", { for: "sched-at" }, "Jam pembuatan draf Gmail"), inp),
+        h("div", { class: "btns" },
+          h("button", { class: "btn primary", type: "button", disabled: busy, onclick: () => saveJadwal(true) }, aktif ? "Simpan jam baru" : "Jadwalkan"),
+          aktif ? h("button", { class: "btn", type: "button", disabled: busy, onclick: () => saveJadwal(false) }, "Batalkan jadwal") : null)),
+      h("div", { class: "sub" }, `${nOk} dari ${run.draf.length} draf disetujui · ${nGm} draf sudah di Gmail atau terkirim`));
+  }
+
+  async function saveJadwal(aktif) {
+    const v = $("sched-at")?.value;
+    if (aktif && !v) { toast("Pilih tanggal dan jam dulu"); return; }
+    const prev = S.runs[S.sel]?.jadwal;
+    const jadwal = { aktif, waktu: aktif ? new Date(v).toISOString() : (prev?.waktu || null), pada: new Date().toISOString() };
+    S.busy.add("jadwal"); render();
+    const { error } = await sb.from("runs").update({ jadwal }).eq("id", S.sel);
+    S.busy.delete("jadwal");
+    if (error) toast("Jadwal belum tersimpan: " + dbErr(error));
+    else { S.runs[S.sel] = { ...S.runs[S.sel], jadwal }; toast(aktif ? "Jadwal tersimpan" : "Jadwal dibatalkan"); }
+    render();
+  }
+
+  // ---- pengaturan penerima
+  function fillPenerima() {
+    for (const k of ROLE_KEYS) { const el = $("pr-" + k); if (document.activeElement !== el) el.value = S.penerima[k] || ""; el.classList.remove("bad"); }
+    const n = ROLE_KEYS.filter((k) => splitEmails(S.penerima[k]).length).length;
+    $("set-sum").textContent = `${n} dari 4 peran terisi`;
+  }
+  $("pr-save").addEventListener("click", async () => {
+    const data = {}; let bad = false;
+    for (const k of ROLE_KEYS) {
+      const el = $("pr-" + k), list = splitEmails(el.value), ok = list.every((a) => EMAIL_RE.test(a));
+      el.classList.toggle("bad", !ok); if (!ok) bad = true; data[k] = list.join(", ");
+    }
+    if (bad) { toast("Ada alamat email yang tidak valid"); return; }
+    $("pr-save").disabled = true;
+    const { error } = await sb.from("pengaturan").upsert({ id: "penerima", data, waktu: new Date().toISOString() });
+    $("pr-save").disabled = false;
+    if (error) toast("Penerima belum tersimpan: " + dbErr(error)); else { S.penerima = data; fillPenerima(); render(); toast("Penerima tersimpan"); }
+  });
+
+  // ---- email: isi, tautan Gmail
+  function emailBody(run, d) {
+    const rows = run.hasil.temuan.filter((t) => d.usulan.includes(t.no_usulan))
+      .map((t) => `- ${t.no_usulan} | ${t.nama} | ${t.jenis} | ${P.fmtRp(t.nilai_berisiko)} | ${t.rekomendasi}`);
+    return `${d.isi}\n\n` + (rows.length ? `Rincian temuan:\n${rows.join("\n")}\n\n` : "") +
+      `Sumber: pre-check payment run ${run.hasil.tanggal_payment_run}, file ${run.file || run.hasil.file}. Draf ini dibuat setelah disetujui di halaman Review Payment Run.`;
+  }
+  const gmailCompose = (to, subject, body) => "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(to.join(","))
+    + "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+
+  function renderDraft(d) {
+    const k = kepOf(d.id), st = k?.status, busy = S.busy.has("kep:" + d.id), revising = S.revising.has(d.id);
+    const can = persisted() && !busy;
+    const pill = !persisted() ? h("span", { class: "pill idle" }, "Belum bisa disetujui")
+               : st === "disetujui" ? h("span", { class: "pill done" }, "Disetujui")
+               : st === "revisi" ? h("span", { class: "pill rev" }, "Perlu revisi")
+               : h("span", { class: "pill wait" }, "Menunggu persetujuan");
+    const foot = [];
+    if (persisted()) {
+      const ks = S.kirim[d.id], valid = ks && ks.versi === versi(), jd = cur()?.jadwal;
+      const link = valid && typeof ks.view_url === "string" && ks.view_url.startsWith("https://") ? h("a", { href: ks.view_url, target: "_blank", rel: "noopener" }, "Buka draf di Gmail") : null;
+      if (valid && ks.status === "terkirim") foot.push(h("div", { class: "send ok" }, `Ditandai terkirim ${fmtTime(ks.waktu_kirim || ks.waktu)} ke ${(ks.kepada || []).join(", ")}${ks.oleh_email ? " oleh " + who(ks.oleh_email) : ""}.`));
+      else if (valid && ks.status === "draf_gmail_dibuat") foot.push(h("div", { class: "send ok" }, `Draf Gmail dibuat agent ${fmtTime(ks.waktu)} untuk ${(ks.kepada || []).join(", ")}. Buka dan kirim dari Gmail. `, link));
+      else if (valid && ks.status === "gagal") foot.push(h("div", { class: "send err" }, `Agent gagal membuat draf Gmail (${fmtTime(ks.waktu)}): ${ks.alasan || "tanpa keterangan"}.`));
+      else if (jd && jd.aktif) foot.push(h("div", { class: "send" }, st === "disetujui" ? `Agent membuat draf Gmail pada ${fmtFull(jd.waktu)}.` : "Draf Gmail dibuat setelah draf ini disetujui dan jam kirim tiba."));
+    }
+    if (!persisted()) foot.push(h("div", { class: "d-who" }, "Simpan run ini dulu (tombol Simpan sebagai run di atas) agar draf bisa disetujui."));
+    if (staleKep(d.id)) foot.push(h("div", { class: "d-who" }, "Hasil run diperbarui setelah keputusan terakhir, jadi draf ini perlu disetujui ulang."));
+    if (k?.oleh_email) foot.push(h("div", { class: "d-who" }, `${st === "disetujui" ? "Disetujui" : "Diminta revisi"} oleh ${who(k.oleh_email)} · ${fmtTime(k.waktu)}`));
+    if (st === "revisi" && k.catatan) foot.push(h("div", { class: "d-note" }, "Catatan revisi: " + k.catatan));
+    if (revising) {
+      const ta = h("textarea", { id: "rev-" + d.id, "aria-label": "Catatan revisi untuk " + d.kepada, placeholder: "Apa yang perlu diubah di draf ini?" });
+      foot.push(ta, h("div", { class: "btns" },
+        h("button", { class: "btn primary", type: "button", disabled: !can, onclick: () => {
+          const note = ta.value.trim(); if (!note) { ta.focus(); toast("Tulis catatan revisinya dulu"); return; }
+          decide(d.id, "revisi", note); } }, "Kirim catatan revisi"),
+        h("button", { class: "btn", type: "button", onclick: () => { S.revising.delete(d.id); render(); } }, "Batal")));
+    } else if (persisted()) {
+      const b = [];
+      if (st !== "disetujui") b.push(h("button", { class: "btn primary", type: "button", disabled: !can, onclick: () => decide(d.id, "disetujui", "") }, "Setujui"));
+      if (st !== "revisi") b.push(h("button", { class: "btn", type: "button", disabled: !can, onclick: () => { S.revising.add(d.id); render(); setTimeout(() => $("rev-" + d.id)?.focus(), 0); } }, "Minta revisi"));
+      if (st) b.push(h("button", { class: "btn", type: "button", disabled: !can, onclick: () => decide(d.id, null, "") }, "Batalkan keputusan"));
+      foot.push(h("div", { class: "btns" }, b));
+      if (st === "disetujui") foot.push(...gmailControls(d));
+    }
+    const a = addrs(d);
+    return h("article", { class: "draft" + (st === "disetujui" ? " is-ok" : st === "revisi" ? " is-rev" : "") },
+      h("div", { class: "d-head" },
+        h("div", { class: "d-top" }, h("span", { class: "d-to" }, "Kepada: " + d.kepada), pill),
+        h("div", { class: "d-to-mail" + (a.length ? "" : " miss") }, a.length ? "Email: " + a.join(", ") : "Alamat email belum diatur di Pengaturan penerima"),
+        h("div", { class: "d-subj" }, h("span", { class: "muted" }, "Subjek: "), d.subjek),
+        d.usulan.length ? h("div", { class: "sub num" }, "Usulan: " + d.usulan.join(", ")) : null),
+      h("div", { class: "d-body" }, d.isi),
+      foot.length ? h("div", { class: "d-foot" }, foot) : null);
+  }
+
+  function gmailControls(d) {
+    const ks = S.kirim[d.id], valid = ks && ks.versi === versi(), a = addrs(d), busy = S.busy.has("gm:" + d.id);
+    if (valid && ks.status === "terkirim") return [];
+    if (!a.length) return [h("div", { class: "d-who" }, "Isi alamat email di Pengaturan penerima untuk membuka email ini di Gmail.")];
+    return [h("div", { class: "btns" },
+      h("a", { class: "btn primary", href: gmailCompose(a, d.subjek, emailBody(cur(), d)), target: "_blank", rel: "noopener" }, "Buka di Gmail"),
+      h("button", { class: "btn", type: "button", disabled: busy, onclick: () => markSent(d, a) }, "Tandai sudah dikirim")),
+      h("div", { class: "d-who" }, "Buka di Gmail membuka email siap kirim di tab baru. Setelah menekan Kirim di Gmail, tandai di sini agar statusnya tercatat.")];
+  }
+
+  async function markSent(d, to) {
+    const key = "gm:" + d.id, prev = S.kirim[d.id];
+    S.busy.add(key); render();
+    const row = { run_id: S.sel, draf_id: d.id, status: "terkirim", versi: versi(), kepada: to,
+      gmail_draft_id: prev?.gmail_draft_id || null, view_url: prev?.view_url || null, cara: "manual", waktu: new Date().toISOString(), waktu_kirim: new Date().toISOString() };
+    const { error } = await sb.from("pengiriman").upsert(row);
+    S.busy.delete(key);
+    if (error) toast("Status belum tersimpan: " + dbErr(error)); else { S.kirim[d.id] = { ...row, oleh_email: S.me }; toast("Ditandai terkirim"); }
+    render();
+  }
+
+  function toggle(id) { S.open.has(id) ? S.open.delete(id) : S.open.add(id); render(); }
+
+  async function writeRow(key, table, row, label) {
+    S.busy.add(key); render();
+    const { data, error } = await sb.from(table).upsert(row).select().single();
+    S.busy.delete(key);
+    if (error) toast("Belum tersimpan: " + dbErr(error)); else toast(label);
+    render(); return error ? null : data;
+  }
+  async function decide(id, status, catatan) {
+    S.revising.delete(id);
+    const prev = S.kep[id], waktu = new Date().toISOString();
+    const entry = { status, catatan, versi: versi(), oleh_email: S.me, waktu };
+    const data = await writeRow("kep:" + id, "keputusan",
+      { run_id: S.sel, draf_id: id, status, catatan, versi: versi(), waktu, riwayat: [...(prev?.riwayat || []), entry].slice(-20) },
+      status === "disetujui" ? "Draf disetujui" : status === "revisi" ? "Catatan revisi tersimpan" : "Keputusan dibatalkan");
+    if (data) { S.kep[id] = data; render(); }
+  }
+  async function saveFu(no, status) {
+    const prev = S.fu[no], waktu = new Date().toISOString();
+    const data = await writeRow("fu:" + no, "tindaklanjut",
+      { run_id: S.sel, no_usulan: no, status, catatan: "", waktu, riwayat: [...(prev?.riwayat || []), { status, oleh_email: S.me, waktu }].slice(-20) }, `${no}: ${status}`);
+    if (data) { S.fu[no] = data; render(); }
+  }
+
+  // ================================================================ BOOT
+  if (!window.XLSX) inMsg(h("div", { class: "msg err" }, "Pembaca Excel tidak termuat, jadi file belum bisa diproses. Muat ulang halaman."));
+  sb.auth.getSession().then(({ data }) => showAuth(data.session));
+  sb.auth.onAuthStateChange((_evt, session) => { if ((session?.user?.id || null) !== (S.session?.user?.id || null)) showAuth(session); else S.session = session; });
+})();
+</script>
 </body>
 </html>
